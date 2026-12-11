@@ -144,7 +144,7 @@ export function DraftNote({ prRef, draft }: { prRef: PrRef; draft: Draft }) {
         actions={
           !editing && (
             <>
-              <button type="button" onClick={() => setEditing(true)} className="hover:text-foreground">
+              <button type="button" onClick={() => { setBody(draft.body); setEditing(true) }} className="hover:text-foreground">
                 Edit
               </button>
               <button type="button" onClick={() => remove(draft.id)} className="hover:text-destructive">
@@ -200,9 +200,13 @@ export function GitHubThread({ prRef, viewer, comments }: { prRef: PrRef; viewer
           actions={
             c.author === viewer &&
             ruling !== c.id && (
-              <button type="button" onClick={() => setRuling(c.id)} className="hover:text-foreground">
-                Make it a rule
-              </button>
+              <>
+                <a href={`https://${prRef.host}/${prRef.owner}/${prRef.repo}/pull/${prRef.number}#discussion_r${c.id}`}
+                  target="_blank" rel="noreferrer" className="hover:text-foreground">Edit on GitHub</a>
+                <button type="button" onClick={() => setRuling(c.id)} className="hover:text-foreground">
+                  Make it a rule
+                </button>
+              </>
             )
           }
         >

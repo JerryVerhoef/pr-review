@@ -34,6 +34,10 @@
   --color-warn: #f2c94c;
   --color-ok: #4cb782;
   --color-info: #4ea7fc;
+  --color-review-surface: var(--review-surface);
+  --color-review-outline: var(--review-outline);
+  --color-review-accent: var(--review-accent);
+  --color-review-selection: var(--review-selection);
 }
 
 :root {
@@ -44,6 +48,10 @@
   --fg: #1b1b1f;
   --muted: #5f6168;
   --dim: #8a8d94;
+  --review-surface: #edf3ff;
+  --review-outline: #768ec4;
+  --review-accent: #3859a6;
+  --review-selection: #e6eeff;
   color-scheme: light;
 }
 
@@ -56,6 +64,10 @@
     --fg: #e3e4e6;
     --muted: #8a8f98;
     --dim: #62666d;
+    --review-surface: #263650;
+    --review-outline: #7599e4;
+    --review-accent: #b6ceff;
+    --review-selection: #283958;
     color-scheme: dark;
   }
 }
@@ -68,6 +80,10 @@
   --fg: #e3e4e6;
   --muted: #8a8f98;
   --dim: #62666d;
+  --review-surface: #263650;
+  --review-outline: #7599e4;
+  --review-accent: #b6ceff;
+  --review-selection: #283958;
   color-scheme: dark;
 }
 

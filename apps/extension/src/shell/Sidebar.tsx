@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { DecisionStates, Finding, Rereview, SortResult } from '@pr-review/domain'
 import { cn } from '../lib/utils.ts'
 import { SeverityPill } from '../review/Findings.tsx'
@@ -19,6 +20,8 @@ export function Sidebar(props: {
   ticket?: string | undefined
   onSelect: (i: number) => void
 }) {
+  const [expanded, setExpanded] = useState<Readonly<Record<string, boolean>>>({})
+  const [collapsedAt, setCollapsedAt] = useState<Readonly<Record<string, number>>>({})
   const groups = [
     { label: 'PR', kind: 'description', also: 'architecture' },
     { label: 'Decisions', kind: 'decision' },
@@ -44,20 +47,20 @@ export function Sidebar(props: {
       onClick={() => props.onSelect(i)}
       className={cn(
         'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground hover:bg-accent/60',
-        i === props.selected && 'bg-accent text-foreground',
+        i === props.selected && 'border-s-2 border-review-outline bg-review-selection ps-1.5 text-foreground hover:bg-review-selection',
       )}
     >
       <Dot tone={itemTone(item, verdictOf(item), (itemId(item) ?? '') in props.rereview)} />
-      <span className="min-w-0 flex-1 truncate">{item.kind === 'unsorted' ? 'All files' : itemTitle(item)}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.kind === 'unsorted' ? 'All files' : itemTitle(item)}</span>
       {item.kind === 'decision' && worst([{ item, i }])}
       {item.kind !== 'decision' && item.kind !== 'description' && item.kind !== 'architecture' && <span className="text-xs text-dim">{itemFiles(item).length}</span>}
     </button>
   )
 
-  /** A theme with several decisions is one row, open while one of its decisions is. */
+  /** Chapters can be opened without navigating away; the active chapter always shows the current question. */
   const theme = (name: string, rows: ReadonlyArray<Row>) => {
-    if (rows.length === 1) return row(rows[0]!)
-    const open = rows.some((r) => r.i === props.selected)
+    const active = rows.some((r) => r.i === props.selected)
+    const open = expanded[name] === true || (active && collapsedAt[name] !== props.selected)
     const decided = rows.filter((r) => verdictOf(r.item))
     const next = rows.find((r) => !verdictOf(r.item))
     const tone: DotTone = next ? itemTone(next.item, undefined) : rows.every((r) => verdictOf(r.item) === 'accepted') ? 'accepted' : 'pushed-back'
@@ -66,7 +69,10 @@ export function Sidebar(props: {
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => props.onSelect((next ?? rows[0]!).i)}
+          onClick={() => {
+            setExpanded((old) => ({ ...old, [name]: !open }))
+            if (active) setCollapsedAt((old) => ({ ...old, [name]: open ? props.selected : -1 }))
+          }}
           className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-muted-foreground hover:bg-accent/60', open && 'text-foreground')}
         >
           <Dot tone={tone} />
@@ -105,11 +111,11 @@ export function Sidebar(props: {
         return (
           <section key={g.kind}>
             <h3 className="flex justify-between px-2 pt-2.5 pb-1 text-xs font-normal text-dim">
-              <span>{g.label}</span>
+              <span>{g.kind === 'decision' ? 'Review questions' : g.label}</span>
               <span>{decided !== undefined ? `${decided} / ${rows.length}` : g.kind === 'description' ? '' : rows.reduce((n, r) => n + itemFiles(r.item).length, 0)}</span>
             </h3>
             {g.kind === 'decision'
-              ? [...Map.groupBy(rows, (r) => (r.item.kind === 'decision' ? r.item.decision.theme : '')).entries()].map(([name, rs]) => theme(name, rs))
+              ? [...Map.groupBy(rows, (r) => (r.item.kind === 'decision' ? r.item.decision.theme || 'Other questions' : '')).entries()].map(([name, rs]) => theme(name, rs))
               : rows.map(row)}
           </section>
         )

@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { RegistryContext, useAtomSet, useAtomValue } from '@effect/atom-react'
 import type { DecisionState, DecisionStates, OpinionEvent, PrRef, PrView, ReviewEvent } from '@pr-review/domain'
 import { useHotkeys } from '@tanstack/react-hotkeys'
@@ -122,13 +123,35 @@ function Ready({ prRef, pr, review, sortError, focus, onProgress }: { prRef: PrR
     setSheet(undefined)
   }
 
+  const writeVerdict = (decisionId: string, state: DecisionState | null) => {
+    setOverrides((o) => ({ ...o, [decisionId]: state }))
+    saveState({ ref: prRef, headSha: pr.headSha, decisionId, state })
+  }
+  const reopen = () => {
+    if (id === undefined) return
+    writeVerdict(id, null)
+    setCommentingOn(undefined)
+    setReviewOpen(false)
+  }
   const verdict = (state: DecisionState) => {
     if (id === undefined) return
     // Until something is chosen the open item follows the verdicts; pin it so this one stays put.
     if (selectedKey !== item.key) setSelectedKey(item.key)
-    const next = states[id] === state ? null : state
-    setOverrides((o) => ({ ...o, [id]: next }))
-    saveState({ ref: prRef, headSha: pr.headSha, decisionId: id, state: next })
+    const previous = states[id] ?? null
+    const next = previous === state ? null : state
+    writeVerdict(id, next)
+    if (next !== null)
+      toast(next === 'accepted' ? 'Decision accepted' : 'Decision pushed back', {
+        id: `verdict:${prRef.host}/${prRef.owner}/${prRef.repo}#${prRef.number}:${id}`,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            writeVerdict(id, previous)
+            select(index)
+            setReviewOpen(false)
+          },
+        },
+      })
     return next
   }
   /** Accepting moves to the next open item; after the last one, the review is ready to send. */
@@ -264,6 +287,7 @@ function Ready({ prRef, pr, review, sortError, focus, onProgress }: { prRef: PrR
               rereview={id === undefined ? undefined : rereview[id]}
               commenting={decision !== undefined && commentingOn === decision.id}
               onAccept={accept}
+              onReopen={reopen}
               onPushBack={pushBack}
               onDiscuss={discuss}
               onCommentDone={() => setCommentingOn(undefined)}

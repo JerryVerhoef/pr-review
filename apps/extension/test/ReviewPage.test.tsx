@@ -329,6 +329,23 @@ test('a comment on a line waits in the review until the review is sent', async (
   expect(drafts()).toEqual([])
 })
 
+test('pending comments are editable from Review and are not posted until submission', async () => {
+  const { drafts, reviews } = renderPage()
+  await heading('Decision one')
+  await userEvent.click(await screen.findByRole('button', { name: 'comment on line 2 in api.ts' }, { timeout: 3000 }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Comment' }), 'First version')
+  await userEvent.click(screen.getByRole('button', { name: 'Add to review' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Review/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit pending comment 1' }))
+  expect(screen.getByRole('button', { name: 'Request changes' })).toBeDisabled()
+  const box = screen.getByRole('textbox', { name: 'Edit pending comment' })
+  await userEvent.clear(box)
+  await userEvent.type(box, 'Revised version')
+  await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(drafts()).toEqual([expect.objectContaining({ path: 'api.ts', line: 2, body: 'Revised version' })]))
+  expect(reviews).toEqual([])
+})
+
 test('on your own PR the review can only comment', async () => {
   renderPage({ getPr: () => Effect.succeed({ ...pr, author: 'jorrin' }) })
   await heading('Decision one')
@@ -373,6 +390,21 @@ test('accept auto-advances to next open decision', async () => {
   await userEvent.keyboard('a')
   expect(await heading('Decision two')).toBeInTheDocument()
   await waitFor(() => expect(setStates).toEqual([expect.objectContaining({ headSha: 'HEAD1', decisionId: 'one', state: 'accepted' })]))
+})
+
+test('a verdict can be reopened after auto-advance', async () => {
+  const { setStates } = renderPage()
+  await heading('Decision one')
+  await userEvent.keyboard('a')
+  await heading('Decision two')
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Review items' })).getByRole('button', { name: 'Decision one' }))
+  await heading('Decision one')
+  await userEvent.click(screen.getByRole('button', { name: 'Reopen' }))
+  await waitFor(() => expect(setStates).toEqual([
+    expect.objectContaining({ decisionId: 'one', state: 'accepted' }),
+    expect.objectContaining({ decisionId: 'one', state: null }),
+  ]))
+  expect(screen.queryByRole('button', { name: 'Reopen' })).not.toBeInTheDocument()
 })
 
 test('skim areas and trusted groups can be accepted as reviewed too', async () => {
@@ -477,7 +509,7 @@ test('coming back to a PR opens where the review left off, with the unsent summa
   expect(screen.getByRole('textbox', { name: 'Review summary' })).toHaveValue('Nearly there')
 })
 
-test('decisions sharing a theme sit under one sidebar row that opens on the selected one', async () => {
+test('review chapters expose matching card titles and mark the selection', async () => {
   const themed = (id: string, theme: string): Decision => ({ ...decision(id, 'api.ts'), theme })
   renderPage({
     sort: Stream.concat(
@@ -487,17 +519,18 @@ test('decisions sharing a theme sit under one sidebar row that opens on the sele
   })
   await heading('Decision model')
   const nav = screen.getByRole('navigation', { name: 'Review items' })
-  // The theme of the open decision is expanded, its decisions next to each other; a lone decision needs no theme row.
-  expect(within(nav).getByRole('button', { name: /^Data/ })).toHaveAttribute('aria-expanded', 'true')
+  const data = within(nav).getByRole('button', { name: /^Data/ })
+  const api = within(nav).getByRole('button', { name: /^API/ })
+  expect(data).toHaveAttribute('aria-expanded', 'true')
+  expect(api).toHaveAttribute('aria-expanded', 'false')
   expect(within(within(nav).getByRole('group', { name: 'Data' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Decision model', 'Decision migration'])
-  expect(within(nav).queryByRole('button', { name: /^API/ })).toBeNull()
-  await userEvent.keyboard('j')
-  expect(await heading('Decision migration')).toBeInTheDocument()
-  await userEvent.keyboard('j')
-  expect(await heading('Decision client')).toBeInTheDocument()
-  expect(within(nav).queryByRole('group', { name: 'Data' })).toBeNull()
-  await userEvent.click(within(nav).getByRole('button', { name: /^Data/ }))
+  await userEvent.click(api)
   expect(await heading('Decision model')).toBeInTheDocument()
+  await userEvent.click(within(nav).getByRole('button', { name: 'Decision client' }))
+  expect(await heading('Decision client')).toBeInTheDocument()
+  expect(within(nav).getByRole('button', { name: 'Decision client' })).toHaveAttribute('aria-current', 'true')
+  expect(within(screen.getByRole('region', { name: 'Decision client' })).getByText('note client')).toBeInTheDocument()
+  expect(within(nav).queryByRole('group', { name: 'Data' })).toBeNull()
 })
 
 test('j and k move between items', async () => {
@@ -602,7 +635,7 @@ const opinion: PrOpinion = {
 }
 const nav = () => screen.getByRole('navigation', { name: 'Review items' })
 /** The pills under the open item's title. */
-const pills = () => screen.getByRole('article').querySelector('h2')!.nextElementSibling as HTMLElement
+const pills = () => screen.getByRole('group', { name: 'Review details' })
 const sidebarDecisions = () => within(within(nav()).getByRole('group', { name: 't' })).getAllByRole('button').map((b) => b.textContent?.replace(/(Blocks|Should fix|Ask)$/, ''))
 /** Decision two blocks merge, so the page opens on it; Decision one is next. */
 const openDecisionOne = async () => {

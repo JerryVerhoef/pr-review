@@ -18,10 +18,15 @@ const doneLabel: Record<Event, string> = { APPROVE: 'Approved', REQUEST_CHANGES:
 export function ReviewPopover({ prRef, pr, onSent, ...control }: { prRef: PrRef; pr: PrView; open?: boolean; onOpenChange?: (open: boolean) => void; onSent?: () => void }) {
   const { submitReviewAtom } = useAtoms()
   const submit = useAtomSet(submitReviewAtom, { mode: 'promiseExit' })
-  const { drafts } = useDrafts(prRef)
+  const { drafts, edit } = useDrafts(prRef)
+  const [editing, setEditing] = useState<{ id: string; body: string }>()
   const [ownOpen, setOwnOpen] = useState(false)
   const open = control.open ?? ownOpen
-  const setOpen = control.onOpenChange ?? setOwnOpen
+  const changeOpen = control.onOpenChange ?? setOwnOpen
+  const setOpen = (next: boolean) => {
+    if (!next) setEditing(undefined)
+    changeOpen(next)
+  }
   const [body, setBody] = useRemembered(`summary:${prRef.host}/${prRef.owner}/${prRef.repo}#${prRef.number}`, '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -70,6 +75,36 @@ export function ReviewPopover({ prRef, pr, onSent, ...control }: { prRef: PrRef;
             <p className="mb-1.5 text-sm text-muted-foreground">
               {drafts.length === 0 ? 'No pending comments' : `${drafts.length} pending ${drafts.length === 1 ? 'comment' : 'comments'}`}
             </p>
+            {drafts.length > 0 && (
+              <ul aria-label="Pending comments" className="mb-2 max-h-52 space-y-2 overflow-y-auto">
+                {drafts.map((draft, index) => (
+                  <li key={draft.id} className="rounded-md border border-border p-2">
+                    <p className="truncate font-mono text-xs text-muted-foreground" title={draft.path}>{draft.path}:{draft.line}</p>
+                    {editing?.id === draft.id ? (
+                      <>
+                        <textarea aria-label="Edit pending comment" rows={3} value={editing.body}
+                          onChange={(e) => setEditing({ id: draft.id, body: e.target.value })}
+                          className="mt-1 w-full resize-y rounded-md border border-border bg-background px-2 py-1 focus:border-primary"
+                        />
+                        <div className="flex justify-end gap-1">
+                          <Button size="xs" variant="ghost" onClick={() => setEditing(undefined)}>Cancel edit</Button>
+                          <Button size="xs" disabled={!editing.body.trim()} onClick={() => {
+                            edit(draft.id, editing.body)
+                            setEditing(undefined)
+                          }}>Save changes</Button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p className="line-clamp-2 whitespace-pre-wrap break-words">{draft.body}</p>
+                        <Button size="xs" variant="ghost" aria-label={`Edit pending comment ${index + 1}`}
+                          onClick={() => setEditing({ id: draft.id, body: draft.body })}>Edit</Button>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
             <textarea
               aria-label="Review summary"
               rows={4}
@@ -82,7 +117,7 @@ export function ReviewPopover({ prRef, pr, onSent, ...control }: { prRef: PrRef;
             {error && <p className="mb-2 text-sm text-destructive">{error}</p>}
             <div className="flex justify-end gap-1.5">
               {events.map((e) => (
-                <Button key={e} size="xs" variant={e === 'APPROVE' ? 'default' : 'outline'} disabled={busy || (e !== 'APPROVE' && empty)} onClick={() => void send(e)}>
+                <Button key={e} size="xs" variant={e === 'APPROVE' ? 'default' : 'outline'} disabled={busy || editing !== undefined || (e !== 'APPROVE' && empty)} onClick={() => void send(e)}>
                   {eventLabel[e]}
                 </Button>
               ))}

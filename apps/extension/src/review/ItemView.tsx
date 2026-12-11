@@ -1,5 +1,5 @@
 import type { Decision, DecisionState, FindingStates, PrOpinion, PrRef, PrView, Rereview } from '@pr-review/domain'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Streamdown } from 'streamdown'
 import { Button, Kbd, Pill, Working } from '../ui/index.tsx'
 import { CommentBox } from './CommentBox.tsx'
@@ -13,6 +13,7 @@ export function ActionBar(props: {
   verdict?: DecisionState | undefined
   /** The verdict from before the author's latest changes, when this is a follow-up. */
   was?: DecisionState | undefined
+  onReopen?: (() => void) | undefined
   onAccept?: () => void
   onPushBack?: (() => void) | undefined
   onDiscuss?: (() => void) | undefined
@@ -33,6 +34,7 @@ export function ActionBar(props: {
               {pushBackLabel} <Kbd className="border-none bg-transparent">p</Kbd>
             </Button>
           )}
+          {props.verdict && props.onReopen && <Button size="sm" variant="ghost" onClick={props.onReopen}>Reopen</Button>}
           {props.onDiscuss && (
             <Button size="sm" variant="ghost" onClick={props.onDiscuss}>
               Discuss <Kbd className="border-none bg-transparent">⌘J</Kbd>
@@ -73,6 +75,7 @@ export function ItemView(props: {
   /** Set when this item was judged on an earlier push and its files changed since. */
   rereview?: Rereview[string] | undefined
   commenting?: boolean
+  onReopen?: (() => void) | undefined
   onAccept?: () => void
   onPushBack?: () => void
   onDiscuss?: () => void
@@ -84,6 +87,7 @@ export function ItemView(props: {
   judging?: boolean
 }) {
   const { item, pr } = props
+  const questionTitleId = useId()
   // Sorts from before renames were detected list a moved file under both paths.
   const movedFrom = new Set(pr.files.flatMap((f) => f.previous ?? []))
   const files = itemFiles(item).filter((p) => !movedFrom.has(p))
@@ -103,8 +107,14 @@ export function ItemView(props: {
 
   return (
     <article className="mx-auto max-w-[60rem] px-5 py-4">
-      <h2 className="mb-1 text-lg font-medium">{itemTitle(item)}</h2>
-      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+      {item.kind === 'decision' ? (
+        <section aria-labelledby={questionTitleId} className="mb-3 rounded-xl border border-s-4 border-review-outline bg-review-surface px-5 py-4">
+          <p className="mb-1 text-xs font-semibold tracking-wider text-review-accent uppercase">{item.decision.theme || 'Review question'}</p>
+          <h2 id={questionTitleId} className="text-xl font-semibold text-foreground">{itemTitle(item)}</h2>
+          <p className="mt-1.5 leading-relaxed text-foreground">{item.decision.note}</p>
+        </section>
+      ) : <h2 className="mb-1 text-lg font-medium">{itemTitle(item)}</h2>}
+      <div role="group" aria-label="Review details" className="mb-3 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
         {item.kind === 'decision' && (
           <>
             <Pill>{lensLabel[item.decision.lens]}</Pill>
@@ -150,9 +160,8 @@ export function ItemView(props: {
         </section>
       )}
 
-      {item.kind === 'decision' && (
-        <div className="mb-3 rounded-lg border border-border bg-card px-3 py-2.5 text-muted-foreground">
-          <p>{item.decision.note}</p>
+      {item.kind === 'decision' && (item.decision.existing || existingLabel[item.decision.reason] || item.decision.authorWhy) && (
+        <div className="mb-3 text-muted-foreground">
           {item.decision.existing ? (
             <p className="mt-1.5">
               <span className="text-foreground">{existingLabel[item.decision.reason] ?? 'Existing way:'}</span> <code className="font-mono text-sm">{item.decision.existing.path}</code>.{' '}
@@ -215,6 +224,7 @@ export function ItemView(props: {
       </div>
       <ActionBar
         onNext={props.onNext}
+        onReopen={props.onReopen}
         {...(item.kind !== 'unsorted' && props.onAccept ? { verdict: props.verdict, was: changed?.was, onAccept: props.onAccept } : {})}
         {...(item.kind === 'decision' ? { onPushBack: props.onPushBack, onDiscuss: props.onDiscuss } : {})}
       />
