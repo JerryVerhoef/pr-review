@@ -37,10 +37,15 @@ export type TrustRule = typeof TrustRule.Type
 export const RelatedRepo = Schema.Struct({ repo: Schema.String, note: Schema.String })
 export type RelatedRepo = typeof RelatedRepo.Type
 
+export const MagoMode = Schema.Literals(['auto', 'on', 'off'])
+export type MagoMode = typeof MagoMode.Type
+
 export const RepoSettings = Schema.Struct({
   related: Schema.Array(RelatedRepo),
   /** Path in that repo, read at its default branch. */
   reviewSkill: Schema.optionalKey(Schema.String),
+  /** Whether to show Mago hints, without changing lint configuration. Defaults to auto. */
+  mago: Schema.optionalKey(MagoMode),
 })
 export type RepoSettings = typeof RepoSettings.Type
 

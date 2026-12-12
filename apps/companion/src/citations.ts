@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { lowerSeverity, type AgentFinding, type Evidence } from '@pr-review/domain'
+import { lowerSeverity, magoRuleCandidate, type AgentFinding, type Evidence } from '@pr-review/domain'
 
 const WINDOW = 2
 
@@ -23,7 +23,7 @@ export const checkEvidence = (e: Evidence, read: (e: Evidence) => Effect.Effect<
 export const checkFinding = (
   f: AgentFinding,
   read: (e: Evidence) => Effect.Effect<string | undefined>,
-): Effect.Effect<AgentFinding & { verified: boolean }> =>
+): Effect.Effect<AgentFinding & { verified: boolean; magoConfigured?: boolean }> =>
   Effect.gen(function* () {
     const kept: Evidence[] = []
     for (const e of f.evidence) {
@@ -37,5 +37,9 @@ export const checkFinding = (
     const verified = kept.some((e) => e.ref !== 'docs')
     const unsupported = !verified && !kept.some((e) => e.ref === 'docs')
     const severity = unsupported && f.kind !== 'upstream' ? lowerSeverity(f.severity) : f.severity
-    return { ...f, evidence: kept, severity, verified }
+    const result = { ...f, evidence: kept, severity, verified }
+    if (!magoRuleCandidate(result)) return result
+    const php = kept.find((e) => e.ref === 'head' && /\.php$/i.test(e.path))!
+    const config = yield* read({ ...php, path: 'mago.toml' })
+    return { ...result, magoConfigured: config !== undefined }
   })

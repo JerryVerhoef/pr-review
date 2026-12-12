@@ -646,6 +646,19 @@ test("shows phases with counts and the worker's current decision while preparing
   expect(screen.queryByRole('navigation', { name: 'Review items' })).toBeNull()
 })
 
+test('a verified PHP finding may show a Mago rule candidate', async () => {
+  const hint = finding({
+    id: 'mago', decisionId: 'one', severity: 'should', title: 'Complex function',
+    magoRule: 'cyclomatic-complexity', magoConfigured: true,
+    evidence: [{ ref: 'head', path: 'src/Price.php', line: 12, quote: 'function price' }],
+  })
+  renderPage({ opinion: { cached: { ...opinion, decisions: [decisionOpinion('one', [hint])] } } })
+  await heading('Decision one')
+  const card = await screen.findByRole('region', { name: 'Complex function' })
+  expect(await within(card).findByRole('link', { name: 'Mago candidate' })).toBeInTheDocument()
+  expect(within(card).getByText('cyclomatic-complexity')).toBeInTheDocument()
+})
+
 test('renders the review once on Done, ordered by severity', async () => {
   const gate = Effect.runSync(Deferred.make<void>())
   renderPage({

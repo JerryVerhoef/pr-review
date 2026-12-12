@@ -1,4 +1,4 @@
-import { type AccountStatus, type AgentAccount, agentPresets, defaultSettings, opinionsMode, type RepoSettings, Settings, smallPrLines } from '@pr-review/domain'
+import { type AccountStatus, type AgentAccount, agentPresets, defaultSettings, type MagoMode, opinionsMode, type RepoSettings, Settings, smallPrLines } from '@pr-review/domain'
 import { Effect, Schema } from 'effect'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Input } from '../components/ui/input.tsx'
@@ -313,6 +313,21 @@ function ReposEditor(props: { value: Readonly<Record<string, RepoSettings>>; onC
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <LinesField label="Related repos" value={relatedText(r.repo.related)} onChange={(ls) => patch(r.id, { repo: { ...r.repo, related: relatedOf(ls) } })} />
+              <Field label="Mago hints" hint="Automatic looks for mago.toml. On and Off override detection for this repo.">
+                <select
+                  className="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-xs dark:bg-input/30"
+                  value={r.repo.mago ?? 'auto'}
+                  onChange={(e) => {
+                    const { mago: _, ...rest } = r.repo
+                    const mode = e.target.value as MagoMode
+                    patch(r.id, { repo: mode === 'auto' ? rest : { ...rest, mago: mode } })
+                  }}
+                >
+                  <option value="auto">Automatic</option>
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </select>
+              </Field>
               <Field label="Review skill">
                 <Input
                   className="font-mono text-sm"

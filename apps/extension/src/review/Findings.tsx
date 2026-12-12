@@ -1,10 +1,12 @@
 import { useAtomRefresh, useAtomSet, useAtomValue } from '@effect/atom-react'
-import { type DecisionOpinion, type Evidence, type FileStat, type Finding, type FindingStates, type PrRef, rankFindings, type Severity, type StackEntry } from '@pr-review/domain'
+import { type DecisionOpinion, type Evidence, type FileStat, type Finding, type FindingStates, type MagoMode, type PrRef, rankFindings, repoSettings, visibleMagoRuleCandidate, type Severity, type StackEntry } from '@pr-review/domain'
+import { Effect } from 'effect'
 import { AsyncResult } from 'effect/reactivity'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useAtoms } from '../atoms.ts'
 import { failureOf } from '../result.ts'
+import { ext, storedSettings } from '../settings/store.ts'
 import { Button, Pill, Working } from '../ui/index.tsx'
 import { Bubble } from './Bubble.tsx'
 import { useDrafts } from './drafts.ts'
@@ -26,6 +28,32 @@ export function VerdictPill({ opinion, states }: { opinion: DecisionOpinion; sta
   return worst ? <SeverityPill severity={worst} /> : <Pill className="border-ok/40 text-ok">Looks right</Pill>
 }
 
+/** Read the local override, shared by every PR under the same repo key. */
+function useMagoMode({ host, owner, repo }: PrRef): MagoMode | undefined {
+  const key = `${host}/${owner}/${repo}`
+  const [mode, setMode] = useState<{ key: string; value: MagoMode }>()
+  useEffect(() => {
+    let current = 0
+    const refresh = () => {
+      const read = ++current
+      void Effect.runPromise(storedSettings).then((settings) => {
+        if (read === current) setMode({ key, value: (settings && repoSettings(settings, key).mago) ?? 'auto' })
+      })
+    }
+    const changes = ext().storage.onChanged
+    const onChanged: Parameters<typeof changes.addListener>[0] = (updates, area) => {
+      if (area === 'local' && 'settings' in updates) refresh()
+    }
+    changes?.addListener(onChanged)
+    refresh()
+    return () => {
+      current++
+      changes?.removeListener(onChanged)
+    }
+  }, [key])
+  return mode?.key === key ? mode.value : undefined
+}
+
 /** The decision's opinion under its note: the author's case, then the findings, with a deeper look on the strongest model. */
 export function DecisionFindings(props: {
   prRef: PrRef
@@ -41,6 +69,7 @@ export function DecisionFindings(props: {
   states: FindingStates
 }) {
   const { opinion, states } = props
+  const magoMode = useMagoMode(props.prRef)
   const [digging, setDigging] = useState(false)
   const findings = rankFindings(opinion?.findings ?? [], [props.prNumber])
   const dismissed = findings.filter((f) => states[f.id] === 'dismissed')
@@ -68,7 +97,7 @@ export function DecisionFindings(props: {
       {findings
         .filter((f) => states[f.id] !== 'dismissed')
         .map((f) => (
-          <FindingCard key={f.id} {...props} finding={f} />
+          <FindingCard key={f.id} {...props} finding={f} magoMode={magoMode} />
         ))}
       {dismissed.length > 0 && (
         <details className="text-sm text-dim">
@@ -172,8 +201,9 @@ function RestoreButton(props: { prRef: PrRef; headSha: string; findingId: string
   )
 }
 
-function FindingCard(props: { prRef: PrRef; headSha: string; mergeBase: string; prNumber: number; stack: ReadonlyArray<StackEntry>; files: ReadonlyArray<FileStat>; finding: Finding; states: FindingStates }) {
+function FindingCard(props: { prRef: PrRef; headSha: string; mergeBase: string; prNumber: number; stack: ReadonlyArray<StackEntry>; files: ReadonlyArray<FileStat>; finding: Finding; states: FindingStates; magoMode: MagoMode | undefined }) {
   const f = props.finding
+  const magoRule = props.magoMode && visibleMagoRuleCandidate(f, props.magoMode)
   const setState = useFindingState(props.prRef, props.headSha)
   const post = usePostFinding(props.prRef, props.headSha)
   const { open } = useFileSheet()
@@ -197,6 +227,12 @@ function FindingCard(props: { prRef: PrRef; headSha: string; mergeBase: string; 
       </div>
       <h3 className="mt-1.5 font-medium">{f.title}</h3>
       <p className="mt-0.5 text-muted-foreground">{f.take}</p>
+      {magoRule && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          <a className="underline hover:text-foreground" href="https://mago.carthage.software/latest/en/tools/linter/configuration-reference/" target="_blank" rel="noreferrer">Mago candidate</a>
+          {' · '}<code title="Check availability with mago lint --explain">{magoRule}</code>
+        </p>
+      )}
       {f.evidence.length > 0 && (
         <ul className="mt-1.5 flex flex-col gap-1 text-sm">
           {f.evidence.map((e, i) =>

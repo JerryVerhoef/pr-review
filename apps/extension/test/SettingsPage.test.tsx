@@ -81,6 +81,20 @@ test('adds a repo with a related repo and a review skill', async () => {
   })
 })
 
+test('saves and resets the Mago override for just the selected repo', async () => {
+  const key = 'github.com/o/r'
+  const { storage, configured } = setup({ stored: { ...defaultSettings, repos: { [key]: { related: [] } } } })
+  const field = await screen.findByLabelText(/^Mago hints/)
+  expect(field).toHaveValue('auto')
+  await userEvent.selectOptions(field, 'off')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(configured.at(-1)?.repos?.[key]?.mago).toBe('off'))
+  await userEvent.selectOptions(field, 'auto')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(configured).toHaveLength(2))
+  expect((storage.settings as Settings).repos?.[key]).toEqual({ related: [] })
+})
+
 test('account checkboxes set tickets and deep', async () => {
   const { storage } = setup({ stored: defaultSettings })
   await userEvent.click(await screen.findByLabelText('Can read tickets'))

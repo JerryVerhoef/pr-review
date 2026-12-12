@@ -51,7 +51,7 @@ type Tracker = ReturnType<typeof tracker>
 type Slot = { phase: Phase['id']; worker: number }
 
 /** A finding as the agent gave it, so a carried one is checked and anchored again at the new head. */
-const asAgentFinding = ({ severity, axis, kind, title, take, evidence, alternative, comment, anchor, handledIn }: AgentFinding): AgentFinding => ({ severity, axis, kind, title, take, evidence, alternative, comment, anchor, handledIn })
+const asAgentFinding = ({ severity, axis, kind, title, take, evidence, alternative, comment, anchor, handledIn, magoRule }: AgentFinding): AgentFinding => ({ severity, axis, kind, title, take, evidence, alternative, comment, anchor, handledIn, ...(magoRule !== undefined ? { magoRule } : {}) })
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 

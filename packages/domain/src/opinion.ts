@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import type { MagoMode } from './settings.ts'
 
 const { Struct, String, Number, Boolean, NullOr, Array, Literals, Record, optionalKey, TaggedStruct, Union } = Schema
 
@@ -23,6 +24,9 @@ export const Evidence = Struct({
 })
 export type Evidence = typeof Evidence.Type
 
+const magoRules = ['cyclomatic-complexity', 'no-else-clause', 'prefer-static-closure'] as const
+type MagoRule = (typeof magoRules)[number]
+
 export const AgentFinding = Struct({
   severity: Severity.annotate({ description: 'blocks: blocks merge. should: should fix before merge. ask: worth asking.' }),
   axis: Axis.annotate({ description: 'standards: the code against rules, codebase and design. spec: the PR against what was asked.' }),
@@ -32,6 +36,9 @@ export const AgentFinding = Struct({
   evidence: Array(Evidence).annotate({ description: 'Citations with a short exact quote. Framework claims cite docs.' }),
   alternative: NullOr(String).annotate({ description: 'What to do instead, concretely.' }),
   comment: NullOr(String).annotate({ description: 'A PR comment the reviewer can post as is.' }),
+  magoRule: optionalKey(String.annotate({
+    description: `Optional Mago linter candidate: ${magoRules.join(', ')}. Include only for a PHP Standards finding with direct head evidence when that exact rule detects the issue. Omit for business behavior, missing tests, and when unsure. This field does not say the rule is enabled.`,
+  })),
   anchor: NullOr(Struct({ path: String, line: Number })).annotate({ description: 'The file and line the finding anchors to.' }),
   handledIn: NullOr(Number).annotate({ description: 'The stack PR that already resolves it, or null.' }),
 })
@@ -43,8 +50,19 @@ export const Finding = Struct({
   pr: Number,
   decisionId: NullOr(String),
   verified: Boolean,
+  /** Whether root mago.toml was found at the cited PR head. */
+  magoConfigured: optionalKey(Boolean),
 })
 export type Finding = typeof Finding.Type
+
+/** A supported hint, not a claim that the repository's Mago version or configuration enables the rule. */
+export function magoRuleCandidate(f: Pick<Finding, 'magoRule' | 'axis' | 'verified' | 'evidence'>): MagoRule | undefined {
+  if (!f.verified || f.axis !== 'standards' || !f.evidence.some((e) => e.ref === 'head' && /\.php$/i.test(e.path))) return
+  return magoRules.find((rule) => rule === f.magoRule)
+}
+
+export const visibleMagoRuleCandidate = (f: Finding, mode: MagoMode) =>
+  mode === 'off' || (mode === 'auto' && f.magoConfigured !== true) ? undefined : magoRuleCandidate(f)
 
 export const AgentDecisionOpinion = Struct({
   decisionId: String,

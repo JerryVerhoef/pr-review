@@ -85,3 +85,19 @@ it.effect('upstream without related evidence keeps severity, unverified', () =>
     assert.equal(r.verified, false)
   }),
 )
+
+it.effect('detects Mago configuration only for a checked PHP candidate', () =>
+  Effect.gen(function* () {
+    const hint = finding([ev({ path: 'src/Price.php', pr: 7 })], { magoRule: 'cyclomatic-complexity' })
+    const seen: Evidence[] = []
+    const r = yield* checkFinding(hint, (e) => Effect.sync(() => {
+      seen.push(e)
+      return e.path === 'mago.toml' ? '' : file
+    }))
+    assert.equal(r.magoConfigured, true)
+    assert.equal(seen.at(-1)?.pr, 7)
+    assert.equal(seen.at(-1)?.ref, 'head')
+    const noConfig = yield* checkFinding(hint, (e) => Effect.succeed(e.path === 'mago.toml' ? undefined : file))
+    assert.equal(noConfig.magoConfigured, false)
+  }),
+)

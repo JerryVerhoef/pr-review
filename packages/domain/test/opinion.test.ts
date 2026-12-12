@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Schema } from 'effect'
-import { type Decision, impact, type Finding, lowerSeverity, PrOpinion, rankFindings } from '../src/index.ts'
+import { type Decision, impact, type Finding, lowerSeverity, magoRuleCandidate, PrOpinion, rankFindings, visibleMagoRuleCandidate } from '../src/index.ts'
 
 let n = 0
 const f = (over: Partial<Finding>): Finding => ({
@@ -47,6 +47,30 @@ describe('rankFindings', () => {
 describe('lowerSeverity', () => {
   it('steps down and stops at ask', () => {
     expect(['blocks', 'should', 'ask'].map((s) => lowerSeverity(s as never))).toEqual(['should', 'ask', 'ask'])
+  })
+})
+
+describe('magoRuleCandidate', () => {
+  const hint = f({
+    magoRule: 'cyclomatic-complexity',
+    evidence: [{ ref: 'head', path: 'src/Price.php', line: 12, quote: 'function price' }],
+  })
+  it('accepts a supported hint with PHP head evidence', () => {
+    expect(magoRuleCandidate(hint)).toBe('cyclomatic-complexity')
+  })
+  it('respects auto, on, and off without changing eligibility', () => {
+    expect(visibleMagoRuleCandidate(hint, 'auto')).toBeUndefined()
+    expect(visibleMagoRuleCandidate({ ...hint, magoConfigured: true }, 'auto')).toBe('cyclomatic-complexity')
+    expect(visibleMagoRuleCandidate(hint, 'on')).toBe('cyclomatic-complexity')
+    expect(visibleMagoRuleCandidate({ ...hint, magoConfigured: true }, 'off')).toBeUndefined()
+    expect(visibleMagoRuleCandidate({ ...hint, magoRule: 'unknown' }, 'on')).toBeUndefined()
+  })
+  it('suppresses guessed rules, unverified findings, spec findings, and non-PHP evidence', () => {
+    for (const over of [
+      { magoRule: 'made-up-rule' }, { verified: false }, { axis: 'spec' },
+      { evidence: [{ ref: 'head', path: 'src/Price.ts', line: 12, quote: 'function price' }] },
+      { evidence: [{ ref: 'base', path: 'src/Price.php', line: 12, quote: 'function price' }] },
+    ] satisfies Partial<Finding>[]) expect(magoRuleCandidate({ ...hint, ...over })).toBeUndefined()
   })
 })
 
